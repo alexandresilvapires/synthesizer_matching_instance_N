@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+MIDI Logic.logicx/
+*.logicx/
+random_presets/
+.DS_Store
+.env
+.vscode/
