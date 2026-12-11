@@ -1,4 +1,4 @@
-# synthesizer_matching
+# synthesizer_matching_instance_N
 
 A proposed task for Agents' Last Exam task family in music production. The agent hears a recording of one to three layered synthesiser sounds made with Dexed, Vital or Surge XT. It must work out how many layers there are, which synth made each layer, and recreate each patch, then export one preset per layer. The presets are scored by rendering them and comparing the audio with the reference.
 
