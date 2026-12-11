@@ -1,76 +1,94 @@
 # synthesizer_matching
 
-Agents' Last Exam task family. The agent hears a recording of one to three layered synthesiser sounds made with Dexed, Vital or Surge XT. It must identify the layers and the synth behind each, recreate each patch, and export one preset per layer. Presets are scored by rendering them and comparing the audio to the reference.
+A proposed task for Agents' Last Exam task family in music production. The agent hears a recording of one to three layered synthesiser sounds made with Dexed, Vital or Surge XT. It must work out how many layers there are, which synth made each layer, and recreate each patch, then export one preset per layer. The presets are scored by rendering them and comparing the audio with the reference.
 
-## Code
+## Tasks
 
-| File | Purpose |
-|---|---|
-| `verifier.py` | Renders presets, matches submitted presets to reference layers, scores them. Commands: `reference`, `calibrate`, `score`, `check`. |
-| `build_tasks.py` | Builds every task folder in one go: reads each task's `reference/midi` and `reference/presets`, then writes `layers.json`, `reference_audio.wav` and `calibration.json`. |
-| `test_verifier.py` | Self-test of the matching, calibration and scoring logic using a stand-in synth. Needs no real synths installed. |
-| `midi_to_notes.py` | Converts a MIDI file to the `notes` list used in `layers.json`. |
-| `requirements.txt` | Python dependencies. Surge XT and Dexed are loaded through `pedalboard`, so their VST3 plugins must be installed. |
+Two difficulty dimensions: the number of layered synths (1, 2, 3) and the patch tier.
 
-### Commands
+- **Light:** starts from the synth's initial patch, with at most three parameters changed.
+- **Heavy:** more than ten parameters changed from the initial patch.
+
+| Task | Layers | Patch tier | Synths |
+|---|---|---|---|
+| `synthesizer_matching_instance_1` | 1 | Light | Vital |
+| `synthesizer_matching_instance_2` | 1 | Heavy | Dexed |
+| `synthesizer_matching_instance_3` | 2 | Light | Surge XT + Dexed |
+| `synthesizer_matching_instance_4` | 2 | Heavy | Vital + Surge XT |
+| `synthesizer_matching_instance_5` | 3 | Light | Vital + Dexed + Surge XT |
+| `synthesizer_matching_instance_6` | 3 | Heavy | Dexed + Surge XT + Vital |
+
+## Task files
+
+```
+verifier.py
+requirements.txt
+README.md
+build_tasks.py                     authoring tool, not needed for scoring
+midi_to_notes.py                   authoring tool, not needed for scoring
+tasks/synthesizer_matching_instance_N/
+├── input/
+│   └── reference_audio.wav        what the agent receives
+└── reference/                     used only for scoring
+    ├── layers.json
+    ├── calibration.json
+    └── presets/<synth>/           reference presets, one per layer
+```
+
+## What the agent submits
+
+One preset per layer, in the synth's native format:
+
+| Synth | Path | Format |
+|---|---|---|
+| Vital | `output/presets/vital/<name>.vital` | Vital preset |
+| Surge XT | `output/presets/surge/<name>.fxp` | Surge patch |
+| Dexed | `output/presets/dexed/<name>.syx` | 32-voice cartridge sysex (4104 bytes), patch in slot 1 |
+
+Melody, MIDI and audio exports are not needed. A preset that does not load in its synth is ignored.
+
+## Running the verifier
 
 ```bash
-python build_tasks.py [--only N ...] [--skip-calibration]
-python verifier.py reference <reference_dir>
-python verifier.py calibrate <reference_dir> <random_presets_dir>
-python verifier.py score <reference_dir> <output_dir>
-python verifier.py check <vital|surge|dexed> <preset_file>
-python midi_to_notes.py <file.mid>
-python test_verifier.py
+pip install -r requirements.txt
+export SURGE_VST3="/path/to/Surge XT.vst3"
+export DEXED_VST3="/path/to/Dexed.vst3"
+python verifier.py score tasks/synthesizer_matching_instance_1/reference <output_dir>
 ```
 
-- `build_tasks.py` goes through every `tasks/synthesizer_matching_instance_N/` folder. It pairs each preset with the MIDI file of the same name (`layer_1.vital` with `layer_1.mid`), writes `reference/layers.json` (keeping any `gain` you edited), renders `reference/reference_audio.wav`, copies it to `input/`, and runs calibration. `--only 1 3` builds just those tasks, and `--skip-calibration` skips the calibration step.
-- `reference` renders `reference_audio.wav` from `layers.json`.
-- `calibrate` writes `calibration.json`, using presets in `<random_presets_dir>/<synth>/` as the "random" baseline.
-- `score` prints the score of the presets in `<output_dir>/presets/<synth>/`.
-- `check` renders one note from a preset, to confirm an adapter works.
+`<output_dir>` is the folder that contains `presets/<synth>/...`. The command prints a JSON report with the score, its components and the layer matching.
 
-Surge XT and Dexed are rendered through their VST3 plugins. Set the plugin paths first:
+Requirements:
+- Python packages in `requirements.txt` (`vita` provides Vital rendering, and `pretty_midi` is only used by the task-building scripts).
+- Surge XT VST3 (version: FILL IN) and Dexed VST3 (version: FILL IN), loaded through `pedalboard`.
+- Vital (version: FILL IN), installed so that `vita` can render its presets.
 
-```bash
-export SURGE_VST3="/Library/Audio/Plug-Ins/VST3/Surge XT.vst3"
-export DEXED_VST3="/Library/Audio/Plug-Ins/VST3/Dexed.vst3"
-```
+Other commands: `python verifier.py check <vital|surge|dexed> <preset>` renders one note to confirm a synth loads, and `python verifier.py calibrate <reference_dir> <random_presets_dir>` regenerates `calibration.json`.
 
-## File tree
+## Scoring
 
-```
-.
-├── .venv/
-├── requirements.txt
-├── verifier.py
-├── build_tasks.py
-├── test_verifier.py
-├── midi_to_notes.py
-├── README.md
-├── random_presets/                      local only, not uploaded
-│   ├── vital/
-│   ├── surge/
-│   └── dexed/
-└── tasks/
-    └── synthesizer_matching_instance_N/
-        ├── input/
-        │   └── reference_audio.wav      what the agent sees
-        ├── reference/
-        │   ├── layers.json              answer key
-        │   ├── calibration.json         generated by `calibrate`
-        │   ├── reference_audio.wav      generated by `reference`
-        │   ├── midi/                    optional source MIDI per layer
-        │   └── presets/<synth>/         reference presets
-        └── output/
-            └── presets/<synth>/         presets from a test run, not uploaded
-```
+| Component | Weight | Definition |
+|---|---|---|
+| Layer count | 0.10 | `1 − \|submitted − reference\| / reference`, floored at 0 |
+| Synth identification | 0.20 | Fraction of reference layers whose matched preset is for the correct synth |
+| Patch similarity | 0.50 | Probe-render similarity between matched presets |
+| End-to-end similarity | 0.20 | Similarity of both presets playing the reference notes |
 
-| Folder | Goes to the form as |
-|---|---|
-| `input/` | Input Materials |
-| `reference/` (with `verifier.py`) | Reference Output & Evaluation Dependencies |
-| `output/`, `random_presets/` | Local only |
+If no submitted preset loads, the score is 0. The last three components are multiplied by `min(1, reference layers / submitted presets)`, so extra presets are penalised.
+
+**Matching.** Submitted presets are matched one-to-one to reference layers by minimising the spectral distance between their probe renders (Hungarian assignment).
+
+**Probe renders.** Each preset plays the same fixed notes: five pitches at two velocities, sustained and then released. This compares patches independently of any melody.
+
+**End-to-end renders.** Each submitted preset plays the notes of the reference layer it is matched to, and the result is compared with the reference stem. Surge XT and Dexed render the notes as one sequence in a single pass. Vital renders each note separately and sums them.
+
+**Distances.** Audio is loudness-normalised before comparison. Two distances are computed: a multi-resolution STFT log-magnitude distance and an MFCC cosine distance.
+
+**Calibration.** Each distance is scaled per layer between two reference points stored in `calibration.json`:
+- *Floor* (score 1): the distance between renders of the reference preset itself, averaged over three fresh loads. This absorbs plugin randomness such as random phase.
+- *Random* (score 0): the mean distance between the reference and ten installed factory presets of the same synth.
+
+The score for a layer is the average of the two distances' scaled values, clipped to [0, 1].
 
 ## JSON files
 
@@ -93,12 +111,12 @@ export DEXED_VST3="/Library/Audio/Plug-Ins/VST3/Dexed.vst3"
 |---|---|
 | `synth` | `vital`, `surge` or `dexed` |
 | `preset` | Reference preset path, relative to `reference/` |
-| `gain` | Level in the mixdown. Optional, default 1.0 |
-| `notes` | List of `[pitch, start_seconds, duration_seconds, velocity]`. Pitch is a MIDI number, velocity 0 to 127 |
+| `gain` | Level in the mixdown |
+| `notes` | List of `[pitch, start_seconds, duration_seconds, velocity]`. Pitch is a MIDI number and velocity is 0 to 127 |
 
 ### `calibration.json`
 
-Generated, do not edit. One entry per layer, each holding two reference points for the probe renders and the stem render, for both metrics (`stft`, `mfcc`):
+One entry per layer with the two reference points for the probe renders and the stem render, for both distances (`stft`, `mfcc`):
 
 ```json
 {
@@ -111,69 +129,65 @@ Generated, do not edit. One entry per layer, each holding two reference points f
 }
 ```
 
-`floor` is the distance between two renders of the reference preset (score 1). `random` is the mean distance to random presets of the same synth (score 0).
+## Creating your own tasks
 
-## Preset formats the agent exports
+Two helper scripts turn authored presets and MIDI files into complete task folders. They are not needed for scoring.
 
-| Synth | Path | Format |
-|---|---|---|
-| Vital | `output/presets/vital/<name>.vital` | Vital preset |
-| Surge XT | `output/presets/surge/<name>.fxp` | Surge patch |
-| Dexed | `output/presets/dexed/<name>.syx` | 32-voice cartridge sysex (4104 bytes), patch in slot 1 |
-
-### How the verifier loads each format
-
-- **Vital:** through the `vita` Python bindings.
-- **Surge XT:** the `.fxp` patch data is wrapped in the plugin's state format and loaded into the VST3 with `pedalboard`.
-- **Dexed:** the voice in slot 1 of the cartridge is decoded into Dexed's individual parameters, which are written into the VST3 state. Sending the sysex through MIDI does not work, because Dexed ignores it for sound.
-
-Reference patches should be reproducible. In Dexed, turn on LFO key sync and avoid random (sample-and-hold) LFO waves. A free-running LFO makes two renders of the same patch differ, which raises the noise floor in `calibration.json`.
-
-## Scoring
-
-| Component | Weight |
+| Script | Purpose |
 |---|---|
-| Layer count | 0.10 |
-| Synth identification | 0.20 |
-| Patch similarity (probe renders) | 0.50 |
-| End-to-end similarity (reference notes) | 0.20 |
+| `midi_to_notes.py` | Converts a MIDI file to the `notes` list used in `layers.json`. |
+| `build_tasks.py` | Builds every task folder in one go: `layers.json`, `reference_audio.wav` and `calibration.json`. |
 
-The last three are multiplied by `min(1, reference layers / submitted presets)`. If no submitted preset loads, the score is 0.
+### Folder layout before building
 
-## Tasks
+```
+random_presets/<synth>/                           about ten factory presets per synth
+tasks/synthesizer_matching_instance_N/reference/
+├── midi/layer_1.mid                              one MIDI file per layer
+└── presets/<synth>/layer_1.<ext>                 reference preset, named like its MIDI file
+```
 
-There are two difficulty dimensions we vary: number of layered synthesizers (1, 2, 3) and patch tier:
+### Steps
 
-- **Light:** starts from the synth's initial patch, with at most three parameters changed.
-- **Heavy:** more than 10 parameters changed from the initial patch.
-
-| Task | Layers | Patch tier | Synths |
-|---|---|---|---|
-| `synthesizer_matching_instance_1` | 1 | Light | Vital |
-| `synthesizer_matching_instance_2` | 1 | Heavy | Dexed |
-| `synthesizer_matching_instance_3` | 2 | Light | Surge XT + Dexed |
-| `synthesizer_matching_instance_4` | 2 | Heavy | Vital + Surge XT |
-| `synthesizer_matching_instance_5` | 3 | Light | Vital + Dexed + Surge XT |
-| `synthesizer_matching_instance_6` | 3 | Heavy | Dexed + Surge XT + Vital |
-
-## Workflow
-
-All tasks at once, after putting the presets and MIDI files in each `reference/presets/<synth>/` and `reference/midi/`:
+1. Author one preset per layer in the synth (`.vital`, `.fxp`, or a Dexed cartridge `.syx` with the patch in slot 1) and save it in `reference/presets/<synth>/`.
+2. Write one MIDI file per layer, with a distinct register and rhythm so the layers are easy to tell apart, and save it in `reference/midi/` with the same base name as its preset (`layer_1.vital` with `layer_1.mid`).
+3. Put about ten installed factory presets per synth in `random_presets/<synth>/`. Do not put your own reference presets there.
+4. Install the requirements, set `SURGE_VST3` and `DEXED_VST3`, and run:
 
 ```bash
 python build_tasks.py
 ```
 
-One task, step by step:
+For every `tasks/synthesizer_matching_instance_N/` folder the build:
+- pairs each preset with the MIDI file of the same name,
+- writes `reference/layers.json` (a `gain` you edited by hand is kept),
+- renders `reference/reference_audio.wav` and copies it to `input/reference_audio.wav`,
+- creates an empty `output/` folder,
+- writes `reference/calibration.json` from `random_presets/`.
+
+Options:
+
+| Option | Effect |
+|---|---|
+| `--only 1 3` | Build only those tasks |
+| `--skip-calibration` | Skip the calibration step |
+| `--tasks-dir`, `--random-dir` | Use other folders than `tasks` and `random_presets` |
+
+A task stops with a message instead of building when a MIDI file has no preset (or the reverse), a MIDI file has no notes, a folder under `presets/` is not `vital`, `surge` or `dexed`, or `random_presets/<synth>` has no usable preset. The summary at the end lists every task that failed. Task folders must be named `synthesizer_matching_instance_N`.
+
+### Converting a single MIDI file
 
 ```bash
-T=tasks/synthesizer_matching_instance_1
-python verifier.py reference $T/reference
-cp $T/reference/reference_audio.wav $T/input/
-python verifier.py calibrate $T/reference random_presets
-python verifier.py score $T/reference $T/output
+python midi_to_notes.py layer_1.mid
 ```
 
-## Licensing note
+This prints the `notes` list as JSON, ready to paste into `layers.json` if you write that file by hand. All tracks in the file are merged, so export one layer per file. Controllers such as sustain pedal and pitch bend are ignored.
 
-To avoid licensing issues regarding presets, all presets used are modified and authored to the task creator. `random_presets/` is local only, used for calibration, and is never uploaded.
+### Tips
+
+- Dexed reference patches should have LFO key sync on and avoid random (sample-and-hold) LFO waves. A free-running LFO makes two renders of the same patch differ, which raises the noise floor in `calibration.json`.
+- Calibration takes a while, because every layer is rendered against each random preset. Use `--only` to rebuild just the tasks you changed.
+
+## Presets and licensing
+
+All reference presets were authored by the task creator, so no third-party preset content is distributed. The factory presets used for the *random* baseline are not included in the submission. Scoring the existing tasks does not need them. Only building new tasks or regenerating `calibration.json` does. Anyone building their own tasks supplies their own, as described above.
